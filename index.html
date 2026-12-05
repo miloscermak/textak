@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jednoduchý textový editor</title>
+  <style>
+    :root {
+      --bg-app: #f3f4f6;
+      --bg-bar: #ffffff;
+      --bg-paper: #ffffff;
+      --text-main: #000000;
+      --text-muted: #525866;
+      --border: #dcdfe4;
+      --accent: #111827;
+      --accent-soft: #eef2ff;
+      --accent-blue: #2563eb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --line-width: 720px;
+      --ui-scale: 1.08;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: calc(16px * var(--ui-scale));
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* Horní lišta */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-bar);
+      border-bottom: 1px solid var(--border);
+      padding: 0.6rem 1.1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .topbar-left,
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .doc-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 0.32rem 0.55rem;
+      color: var(--text-main);
+      background: transparent;
+      width: 190px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .doc-title:hover {
+      border-color: var(--border);
+    }
+
+    .doc-title:focus {
+      outline: none;
+      border-color: var(--accent-blue);
+      background: #fff;
+    }
+
+    .save-status {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      padding-right: 0.35rem;
+    }
+
+    /* Přepínač režimu */
+    .mode-switch {
+      display: inline-flex;
+      background: #eceef2;
+      padding: 0.2rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 0.38rem 0.78rem;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .mode-btn.active {
+      background: #ffffff;
+      color: var(--text-main);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Tlačítka v horní liště */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-main);
+      font-size: 0.84rem;
+      font-weight: 500;
+      padding: 0.4rem 0.75rem;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: #f8f9fb;
+      border-color: #bfc4ce;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: #1f2937;
+      border-color: #1f2937;
+    }
+
+    .btn-danger {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: #fff;
+    }
+
+    .btn-danger:hover {
+      background: var(--danger-soft);
+      border-color: #fca5a5;
+    }
+
+    /* Dropdown uložení */
+    .dropdown {
+      position: relative;
+      display: inline-block;
+    }
+
+    .dropdown-menu {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+      min-width: 230px;
+      z-index: 60;
+      overflow: hidden;
+      padding: 0.3rem;
+    }
+
+    .dropdown-menu.open {
+      display: block;
+    }
+
+    .dropdown-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.85rem;
+      color: var(--text-main);
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .dropdown-item:hover {
+      background: #f3f4f6;
+    }
+
+    .dropdown-item small {
+      color: var(--text-muted);
+      font-size: 0.74rem;
+    }
+
+    /* Druhá lišta: formátování a šířka řádku */
+    .toolbar {
+      background: #fafafa;
+      border-bottom: 1px solid var(--border);
+      padding: 0.48rem 1.1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+    }
+
+    .tool-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.22rem;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.2rem;
+    }
+
+    .tool-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 0.84rem;
+      font-weight: 500;
+      min-width: 2rem;
+      height: 2rem;
+      padding: 0 0.5rem;
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s, color 0.12s;
+    }
+
+    .tool-btn:hover:not(:disabled) {
+      background: #f1f3f6;
+    }
+
+    .tool-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent-blue);
+      font-weight: 700;
+    }
+
+    .tool-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .font-size-select {
+      border: none;
+      background: transparent;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-main);
+      height: 2rem;
+      padding: 0 0.3rem;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .font-size-select:hover:not(:disabled) {
+      background: #f1f3f6;
+    }
+
+    .font-size-select:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    /* Ovládání šířky řádku */
+    .width-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.22rem 0.6rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .width-control input[type="range"] {
+      width: 105px;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
+
+    .preset-btn {
+      border: 1px solid transparent;
+      background: #f3f4f6;
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      padding: 0.18rem 0.42rem;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .preset-btn:hover {
+      background: #e5e7eb;
+      color: var(--text-main);
+    }
+
+    .preset-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    /* Pracovní plocha a list papíru */
+    .workspace {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1.25rem 4rem;
+      transition: background 0.15s;
+    }
+
+    .workspace.drag-over {
+      background: #e0e7ff;
+    }
+
+    .paper {
+      width: 100%;
+      max-width: var(--line-width);
+      min-height: 76vh;
+      background: var(--bg-paper);
+      color: #000000;
+      border: 1px solid #e2e5ea;
+      border-radius: 4px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.045);
+      padding: 3.2rem 3.5rem;
+      transition: max-width 0.15s ease, padding 0.15s ease;
+    }
+
+    /* Výchozí typografie v formátovaném režimu */
+    #richEditor {
+      outline: none;
+      font-family: "Times New Roman", Times, Georgia, serif;
+      font-size: 12pt;
+      line-height: 1.15;
+      color: #000000;
+      min-height: 65vh;
+      word-wrap: break-word;
+    }
+
+    #richEditor p,
+    #richEditor div {
+      margin-top: 0;
+      margin-bottom: 10pt;
+    }
+
+    #richEditor h1 {
+      font-size: 20pt;
+      font-weight: 700;
+      line-height: 1.2;
+      margin-top: 14pt;
+      margin-bottom: 8pt;
+    }
+
+    #richEditor h2 {
+      font-size: 15pt;
+      font-weight: 700;
+      line-height: 1.2;
+      margin-top: 12pt;
+      margin-bottom: 6pt;
+    }
+
+    #richEditor blockquote {
+      margin: 10pt 0 10pt 18pt;
+      padding-left: 12pt;
+      border-left: 2.5pt solid #9ca3af;
+      color: #374151;
+      font-style: italic;
+    }
+
+    #richEditor ul,
+    #richEditor ol {
+      margin-top: 0;
+      margin-bottom: 10pt;
+      padding-left: 22pt;
+    }
+
+    #richEditor li {
+      margin-bottom: 4pt;
+    }
+
+    #richEditor:empty::before {
+      content: "Začněte psát nebo sem přetáhněte soubor (.txt, .md, .html)...";
+      color: #9ca3af;
+      pointer-events: none;
+    }
+
+    /* Režim prostého textu (TextEdit) */
+    #plainEditor {
+      display: none;
+      width: 100%;
+      min-height: 65vh;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: #000000;
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Courier New", monospace;
+      font-size: 11.5pt;
+      line-height: 1.45;
+    }
+
+    body.plain-mode #richEditor {
+      display: none;
+    }
+
+    body.plain-mode #plainEditor {
+      display: block;
+    }
+
+    /* Spodní stavový řádek */
+    .statusbar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--bg-bar);
+      border-top: 1px solid var(--border);
+      padding: 0.4rem 1.2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      z-index: 30;
+    }
+
+    @media (max-width: 760px) {
+      .paper {
+        padding: 1.8rem 1.3rem;
+      }
+      .width-control .preset-btn {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Horní hlavní lišta -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <input
+        type="text"
+        id="docTitle"
+        class="doc-title"
+        value="Bez názvu"
+        aria-label="Název dokumentu"
+      />
+      <span class="save-status" id="saveStatus">Uloženo v prohlížeči</span>
+    </div>
+
+    <div class="mode-switch" role="group" aria-label="Režim editoru">
+      <button type="button" class="mode-btn active" id="btnRichMode">Formátovaný text</button>
+      <button type="button" class="mode-btn" id="btnPlainMode">TextEdit (Prostý text)</button>
+    </div>
+
+    <div class="topbar-right">
+      <input type="file" id="fileInput" accept=".txt,.md,.markdown,.html,.htm,text/plain,text/markdown,text/html" hidden />
+      <button type="button" class="btn" id="btnUpload" title="Nahrát soubor z disku (.txt, .md, .html)">
+        Nahrát
+      </button>
+
+      <div class="dropdown">
+        <button type="button" class="btn btn-primary" id="btnSaveDropdown">
+          Uložit ▾
+        </button>
+        <div class="dropdown-menu" id="saveMenu">
+          <button type="button" class="dropdown-item" data-format="txt">
+            <strong>Stáhnout jako .TXT</strong>
+            <small>Čistý neformátovaný text</small>
+          </button>
+          <button type="button" class="dropdown-item" data-format="md">
+            <strong>Stáhnout jako .MD</strong>
+            <small>Markdown (nadpisy, odrážky, kurzíva)</small>
+          </button>
+          <button type="button" class="dropdown-item" data-format="html">
+            <strong>Stáhnout jako .HTML</strong>
+            <small>Zachová kompletní formátování</small>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-danger" id="btnClearStorage" title="Smaže uložený text a začne čistý list">
+        Vymazat paměť
+      </button>
+    </div>
+  </header>
+
+  <!-- Formátovací lišta -->
+  <div class="toolbar" id="formatToolbar">
+    <!-- Nadpisy a citace -->
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="btnH1" data-block="H1" title="Nadpis 1 (opětovným kliknutím zrušíte)">H1</button>
+      <button type="button" class="tool-btn" id="btnH2" data-block="H2" title="Nadpis 2 (opětovným kliknutím zrušíte)">H2</button>
+      <button type="button" class="tool-btn" id="btnQuote" data-block="BLOCKQUOTE" title="Citace (opětovným kliknutím zrušíte)">„ “</button>
+    </div>
+
+    <!-- Základní řezy písma -->
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="btnBold" data-cmd="bold" title="Tučné (Ctrl/Cmd+B)"><strong>B</strong></button>
+      <button type="button" class="tool-btn" id="btnItalic" data-cmd="italic" title="Kurzíva (Ctrl/Cmd+I)"><em>I</em></button>
+      <button type="button" class="tool-btn" id="btnUnderline" data-cmd="underline" title="Podtržené (Ctrl/Cmd+U)"><u>U</u></button>
+    </div>
+
+    <!-- Velikost písma -->
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="btnFontDec" title="Zmenšit písmo">A−</button>
+      <select id="fontSizeSelect" class="font-size-select" title="Velikost písma">
+        <option value="9">9 pt</option>
+        <option value="10">10 pt</option>
+        <option value="11">11 pt</option>
+        <option value="12" selected>12 pt</option>
+        <option value="14">14 pt</option>
+        <option value="16">16 pt</option>
+        <option value="18">18 pt</option>
+        <option value="20">20 pt</option>
+        <option value="24">24 pt</option>
+        <option value="28">28 pt</option>
+        <option value="36">36 pt</option>
+      </select>
+      <button type="button" class="tool-btn" id="btnFontInc" title="Zvětšit písmo">A+</button>
+    </div>
+
+    <!-- Odrážky a číslování -->
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="btnUL" data-cmd="insertUnorderedList" title="Odrážkový seznam">• Seznam</button>
+      <button type="button" class="tool-btn" id="btnOL" data-cmd="insertOrderedList" title="Číslovaný seznam">1. Seznam</button>
+    </div>
+
+    <!-- Zarovnání -->
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="btnAlignLeft" data-cmd="justifyLeft" title="Zarovnat doleva">Vlevo</button>
+      <button type="button" class="tool-btn" id="btnAlignCenter" data-cmd="justifyCenter" title="Zarovnat na střed">Střed</button>
+      <button type="button" class="tool-btn" id="btnAlignRight" data-cmd="justifyRight" title="Zarovnat doprava">Vpravo</button>
+    </div>
+
+    <!-- Délka řádku -->
+    <div class="width-control" title="Upravit délku řádku zleva i zprava">
+      <span>Řádek:</span>
+      <button type="button" class="preset-btn" id="btnWidthMinus" title="Zúžit řádek">−</button>
+      <input type="range" id="lineWidthSlider" min="440" max="1240" step="20" value="720" />
+      <button type="button" class="preset-btn" id="btnWidthPlus" title="Rozšířit řádek">+</button>
+      <button type="button" class="preset-btn" data-width="540">Úzký</button>
+      <button type="button" class="preset-btn active" data-width="720">Běžný</button>
+      <button type="button" class="preset-btn" data-width="960">Široký</button>
+      <button type="button" class="preset-btn" data-width="1240">Plný</button>
+    </div>
+  </div>
+
+  <!-- Pracovní plocha -->
+  <main class="workspace" id="workspace">
+    <article class="paper" id="paper">
+      <div id="richEditor" contenteditable="true" spellcheck="true"></div>
+      <textarea id="plainEditor" placeholder="Začněte psát nebo sem přetáhněte soubor (.txt, .md, .html)..."></textarea>
+    </article>
+  </main>
+
+  <!-- Stavový řádek -->
+  <footer class="statusbar">
+    <div id="statsText">0 slov · 0 znaků</div>
+    <div id="modeInfo">Režim: Formátovaný (Times New Roman 12 pt, řádkování 1,15)</div>
+  </footer>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "minimal_text_editor_v2";
+      const FONT_SIZES = [9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
+
+      const richEditor = document.getElementById("richEditor");
+      const plainEditor = document.getElementById("plainEditor");
+      const docTitle = document.getElementById("docTitle");
+      const saveStatus = document.getElementById("saveStatus");
+      const statsText = document.getElementById("statsText");
+      const modeInfo = document.getElementById("modeInfo");
+
+      const btnRichMode = document.getElementById("btnRichMode");
+      const btnPlainMode = document.getElementById("btnPlainMode");
+      const btnUpload = document.getElementById("btnUpload");
+      const fileInput = document.getElementById("fileInput");
+      const btnSaveDropdown = document.getElementById("btnSaveDropdown");
+      const saveMenu = document.getElementById("saveMenu");
+      const btnClearStorage = document.getElementById("btnClearStorage");
+
+      const lineWidthSlider = document.getElementById("lineWidthSlider");
+      const btnWidthMinus = document.getElementById("btnWidthMinus");
+      const btnWidthPlus = document.getElementById("btnWidthPlus");
+      const widthPresetBtns = document.querySelectorAll(".preset-btn[data-width]");
+
+      const fontSizeSelect = document.getElementById("fontSizeSelect");
+      const btnFontDec = document.getElementById("btnFontDec");
+      const btnFontInc = document.getElementById("btnFontInc");
+      const workspace = document.getElementById("workspace");
+
+      let isPlainMode = false;
+      let saveTimer = null;
+
+      // Nastavení výchozího oddělovače odstavců na <p>
+      document.execCommand("defaultParagraphSeparator", false, "p");
+
+      /* --- Ukládání a načítání z localStorage --- */
+      function saveToStorage() {
+        const data = {
+          title: docTitle.value,
+          isPlainMode,
+          richHtml: richEditor.innerHTML,
+          plainText: plainEditor.value,
+          lineWidth: Number(lineWidthSlider.value)
+        };
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+          saveStatus.textContent = "Uloženo v prohlížeči";
+        } catch (e) {
+          saveStatus.textContent = "Nelze uložit do paměti";
+        }
+      }
+
+      function scheduleSave() {
+        saveStatus.textContent = "Ukládám…";
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveToStorage, 250);
+        updateStats();
+      }
+
+      function loadFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const data = JSON.parse(raw);
+          if (data.title) docTitle.value = data.title;
+          if (data.lineWidth) setLineWidth(data.lineWidth, false);
+          if (data.richHtml) richEditor.innerHTML = data.richHtml;
+          if (data.plainText) plainEditor.value = data.plainText;
+          if (data.isPlainMode) {
+            switchMode(true, false);
+          }
+        } catch (e) {
+          console.warn("Chyba při načítání uložených dat:", e);
+        }
+        updateStats();
+      }
+
+      /* --- Délka řádku --- */
+      function setLineWidth(px, persist = true) {
+        const clamped = Math.max(440, Math.min(1240, Number(px)));
+        document.documentElement.style.setProperty("--line-width", clamped + "px");
+        lineWidthSlider.value = clamped;
+        widthPresetBtns.forEach((btn) => {
+          btn.classList.toggle("active", Number(btn.dataset.width) === clamped);
+        });
+        if (persist) scheduleSave();
+      }
+
+      lineWidthSlider.addEventListener("input", () => setLineWidth(lineWidthSlider.value));
+      btnWidthMinus.addEventListener("click", () => setLineWidth(Number(lineWidthSlider.value) - 40));
+      btnWidthPlus.addEventListener("click", () => setLineWidth(Number(lineWidthSlider.value) + 40));
+      widthPresetBtns.forEach((btn) => {
+        btn.addEventListener("click", () => setLineWidth(btn.dataset.width));
+      });
+
+      /* --- Přepínání režimu Formátovaný <-> TextEdit --- */
+      function switchMode(toPlain, persist = true) {
+        if (toPlain === isPlainMode) return;
+
+        if (toPlain) {
+          // Převod formátovaného textu na čistý prostý text
+          const text = richEditor.innerText.replace(/\n{3,}/g, "\n\n").trim();
+          plainEditor.value = text;
+          document.body.classList.add("plain-mode");
+          btnPlainMode.classList.add("active");
+          btnRichMode.classList.remove("active");
+          modeInfo.textContent = "Režim: TextEdit (prostý neformátovaný text)";
+          setToolbarEnabled(false);
+          plainEditor.focus();
+        } else {
+          // Převod čistého textu zpět do odstavců
+          const lines = plainEditor.value.split(/\n/);
+          richEditor.innerHTML = lines
+            .map((line) => (line.trim() === "" ? "<p><br></p>" : `<p>${escapeHtml(line)}</p>`))
+            .join("");
+          document.body.classList.remove("plain-mode");
+          btnRichMode.classList.add("active");
+          btnPlainMode.classList.remove("active");
+          modeInfo.textContent = "Režim: Formátovaný (Times New Roman 12 pt, řádkování 1,15)";
+          setToolbarEnabled(true);
+          richEditor.focus();
+        }
+
+        isPlainMode = toPlain;
+        updateStats();
+        if (persist) scheduleSave();
+      }
+
+      function setToolbarEnabled(enabled) {
+        document.querySelectorAll("#formatToolbar .tool-btn, #fontSizeSelect").forEach((el) => {
+          el.disabled = !enabled;
+        });
+      }
+
+      btnRichMode.addEventListener("click", () => switchMode(false));
+      btnPlainMode.addEventListener("click", () => switchMode(true));
+
+      /* --- Obousměrné přepínání blokových stylů (H1, H2, Citace) --- */
+      function getCurrentBlockTag() {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return null;
+        let node = sel.anchorNode;
+        while (node && node !== richEditor) {
+          if (node.nodeType === 1) {
+            const tag = node.tagName;
+            if (["H1", "H2", "BLOCKQUOTE", "P", "DIV", "LI"].includes(tag)) {
+              return tag;
+            }
+          }
+          node = node.parentNode;
+        }
+        return null;
+      }
+
+      function toggleBlockFormat(targetTag) {
+        if (isPlainMode) return;
+        richEditor.focus();
+        const currentTag = getCurrentBlockTag();
+        if (currentTag === targetTag) {
+          document.execCommand("formatBlock", false, "P");
+        } else {
+          document.execCommand("formatBlock", false, targetTag);
+        }
+        updateToolbarState();
+        scheduleSave();
+      }
+
+      document.querySelectorAll(".tool-btn[data-block]").forEach((btn) => {
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          toggleBlockFormat(btn.dataset.block);
+        });
+      });
+
+      /* --- Základní formátovací příkazy (tučné, kurzíva, seznamy, zarovnání) --- */
+      document.querySelectorAll(".tool-btn[data-cmd]").forEach((btn) => {
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          if (isPlainMode) return;
+          richEditor.focus();
+          document.execCommand(btn.dataset.cmd, false, null);
+          updateToolbarState();
+          scheduleSave();
+        });
+      });
+
+      /* --- Změna velikosti písma v pt --- */
+      function applyFontSizePt(pt) {
+        if (isPlainMode) return;
+        richEditor.focus();
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+
+        // Použijeme execCommand fontSize="7" jako dočasnou značku a nahradíme ji přesným stylem v pt
+        document.execCommand("fontSize", false, "7");
+        const fontTags = richEditor.querySelectorAll('font[size="7"]');
+        fontTags.forEach((font) => {
+          const span = document.createElement("span");
+          span.style.fontSize = pt + "pt";
+          while (font.firstChild) {
+            span.appendChild(font.firstChild);
+          }
+          font.parentNode.replaceChild(span, font);
+        });
+
+        fontSizeSelect.value = String(pt);
+        scheduleSave();
+      }
+
+      fontSizeSelect.addEventListener("change", () => {
+        applyFontSizePt(Number(fontSizeSelect.value));
+      });
+
+      btnFontDec.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        const cur = Number(fontSizeSelect.value);
+        const idx = FONT_SIZES.indexOf(cur);
+        const next = idx > 0 ? FONT_SIZES[idx - 1] : FONT_SIZES[0];
+        applyFontSizePt(next);
+      });
+
+      btnFontInc.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        const cur = Number(fontSizeSelect.value);
+        const idx = FONT_SIZES.indexOf(cur);
+        const next = idx >= 0 && idx < FONT_SIZES.length - 1 ? FONT_SIZES[idx + 1] : FONT_SIZES[FONT_SIZES.length - 1];
+        applyFontSizePt(next);
+      });
+
+      /* --- Synchronizace stavu tlačítek na liště --- */
+      function updateToolbarState() {
+        if (isPlainMode) return;
+        const currentTag = getCurrentBlockTag();
+
+        document.querySelectorAll(".tool-btn[data-block]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.block === currentTag);
+        });
+
+        document.querySelectorAll(".tool-btn[data-cmd]").forEach((btn) => {
+          try {
+            const active = document.queryCommandState(btn.dataset.cmd);
+            btn.classList.toggle("active", Boolean(active));
+          } catch (_) {
+            btn.classList.remove("active");
+          }
+        });
+
+        // Zjištění velikosti písma pod kurzorem
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+          let el = sel.anchorNode;
+          if (el && el.nodeType === 3) el = el.parentElement;
+          if (el && richEditor.contains(el)) {
+            const computedPx = parseFloat(window.getComputedStyle(el).fontSize);
+            const approxPt = Math.round(computedPx * 0.75);
+            let closest = 12;
+            let minDiff = Infinity;
+            FONT_SIZES.forEach((s) => {
+              const diff = Math.abs(s - approxPt);
+              if (diff < minDiff) {
+                minDiff = diff;
+                closest = s;
+              }
+            });
+            fontSizeSelect.value = String(closest);
+          }
+        }
+      }
+
+      document.addEventListener("selectionchange", () => {
+        if (document.activeElement === richEditor) {
+          updateToolbarState();
+        }
+      });
+
+      richEditor.addEventListener("keyup", updateToolbarState);
+      richEditor.addEventListener("mouseup", updateToolbarState);
+
+      /* --- Nahrávání souborů z disku (tlačítko i Drag & Drop) --- */
+      btnUpload.addEventListener("click", () => {
+        fileInput.value = "";
+        fileInput.click();
+      });
+
+      fileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) loadUploadedFile(file);
+      });
+
+      workspace.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        workspace.classList.add("drag-over");
+      });
+
+      workspace.addEventListener("dragleave", () => {
+        workspace.classList.remove("drag-over");
+      });
+
+      workspace.addEventListener("drop", (e) => {
+        e.preventDefault();
+        workspace.classList.remove("drag-over");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) loadUploadedFile(file);
+      });
+
+      function loadUploadedFile(file) {
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          const content = String(ev.target.result || "");
+          const nameWithoutExt = file.name.replace(/\.[^.]+$/, "");
+          const ext = (file.name.split(".").pop() || "").toLowerCase();
+
+          docTitle.value = nameWithoutExt || "Bez názvu";
+
+          if (isPlainMode) {
+            if (ext === "html" || ext === "htm") {
+              const tmp = document.createElement("div");
+              tmp.innerHTML = content;
+              plainEditor.value = tmp.innerText.trim();
+            } else {
+              plainEditor.value = content;
+            }
+          } else {
+            if (ext === "html" || ext === "htm") {
+              const parser = new DOMParser();
+              const doc = parser.parseFromString(content, "text/html");
+              richEditor.innerHTML = doc.body ? doc.body.innerHTML : content;
+            } else if (ext === "md" || ext === "markdown") {
+              richEditor.innerHTML = markdownToHtml(content);
+            } else {
+              const lines = content.split(/\r?\n/);
+              richEditor.innerHTML = lines
+                .map((l) => (l.trim() === "" ? "<p><br></p>" : `<p>${escapeHtml(l)}</p>`))
+                .join("");
+            }
+          }
+
+          updateStats();
+          saveToStorage();
+        };
+        reader.readAsText(file, "UTF-8");
+      }
+
+      /* --- Jednoduchý převod Markdownu do HTML --- */
+      function markdownToHtml(md) {
+        const lines = md.split(/\r?\n/);
+        let html = "";
+        let inUl = false;
+        let inOl = false;
+
+        function closeLists() {
+          if (inUl) {
+            html += "</ul>";
+            inUl = false;
+          }
+          if (inOl) {
+            html += "</ol>";
+            inOl = false;
+          }
+        }
+
+        function inlineMd(str) {
+          let s = escapeHtml(str);
+          s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+          s = s.replace(/__(.+?)__/g, "<strong>$1</strong>");
+          s = s.replace(/\*(.+?)\*/g, "<em>$1</em>");
+          s = s.replace(/_(.+?)_/g, "<em>$1</em>");
+          return s;
+        }
+
+        lines.forEach((rawLine) => {
+          const line = rawLine.trimEnd();
+          if (/^###\s+/.test(line)) {
+            closeLists();
+            html += `<h2>${inlineMd(line.replace(/^###\s+/, ""))}</h2>`;
+          } else if (/^##\s+/.test(line)) {
+            closeLists();
+            html += `<h2>${inlineMd(line.replace(/^##\s+/, ""))}</h2>`;
+          } else if (/^#\s+/.test(line)) {
+            closeLists();
+            html += `<h1>${inlineMd(line.replace(/^#\s+/, ""))}</h1>`;
+          } else if (/^>\s+/.test(line)) {
+            closeLists();
+            html += `<blockquote>${inlineMd(line.replace(/^>\s+/, ""))}</blockquote>`;
+          } else if (/^[-*+]\s+/.test(line)) {
+            if (inOl) {
+              html += "</ol>";
+              inOl = false;
+            }
+            if (!inUl) {
+              html += "<ul>";
+              inUl = true;
+            }
+            html += `<li>${inlineMd(line.replace(/^[-*+]\s+/, ""))}</li>`;
+          } else if (/^\d+\.\s+/.test(line)) {
+            if (inUl) {
+              html += "</ul>";
+              inUl = false;
+            }
+            if (!inOl) {
+              html += "<ol>";
+              inOl = true;
+            }
+            html += `<li>${inlineMd(line.replace(/^\d+\.\s+/, ""))}</li>`;
+          } else if (line.trim() === "") {
+            closeLists();
+          } else {
+            closeLists();
+            html += `<p>${inlineMd(line)}</p>`;
+          }
+        });
+
+        closeLists();
+        return html || "<p><br></p>";
+      }
+
+      /* --- Převod HTML na Markdown při exportu --- */
+      function htmlToMarkdown(root) {
+        function walk(node) {
+          if (node.nodeType === 3) {
+            return node.nodeValue;
+          }
+          if (node.nodeType !== 1) return "";
+
+          const tag = node.tagName;
+          const children = Array.from(node.childNodes).map(walk).join("");
+
+          switch (tag) {
+            case "H1":
+              return `# ${children.trim()}\n\n`;
+            case "H2":
+              return `## ${children.trim()}\n\n`;
+            case "H3":
+              return `### ${children.trim()}\n\n`;
+            case "BLOCKQUOTE":
+              return children
+                .trim()
+                .split("\n")
+                .map((l) => `> ${l}`)
+                .join("\n") + "\n\n";
+            case "STRONG":
+            case "B":
+              return `**${children}**`;
+            case "EM":
+            case "I":
+              return `*${children}*`;
+            case "U":
+              return `<u>${children}</u>`;
+            case "UL":
+              return (
+                Array.from(node.children)
+                  .map((li) => `- ${walk(li).trim()}`)
+                  .join("\n") + "\n\n"
+              );
+            case "OL":
+              return (
+                Array.from(node.children)
+                  .map((li, idx) => `${idx + 1}. ${walk(li).trim()}`)
+                  .join("\n") + "\n\n"
+              );
+            case "LI":
+              return children;
+            case "BR":
+              return "\n";
+            case "P":
+            case "DIV":
+              return children.trim() ? `${children.trim()}\n\n` : "\n";
+            default:
+              return children;
+          }
+        }
+
+        return walk(root).replace(/\n{3,}/g, "\n\n").trim();
+      }
+
+      /* --- Export a stažení souboru --- */
+      btnSaveDropdown.addEventListener("click", (e) => {
+        e.stopPropagation();
+        saveMenu.classList.toggle("open");
+      });
+
+      document.addEventListener("click", () => {
+        saveMenu.classList.remove("open");
+      });
+
+      saveMenu.querySelectorAll(".dropdown-item").forEach((item) => {
+        item.addEventListener("click", () => {
+          const format = item.dataset.format;
+          downloadDocument(format);
+          saveMenu.classList.remove("open");
+        });
+      });
+
+      function downloadDocument(format) {
+        const baseName = (docTitle.value.trim() || "dokument").replace(/[\\/:*?"<>|]/g, "_");
+        let content = "";
+        let mime = "text/plain;charset=utf-8";
+
+        if (format === "txt") {
+          content = isPlainMode ? plainEditor.value : richEditor.innerText;
+        } else if (format === "md") {
+          content = isPlainMode ? plainEditor.value : htmlToMarkdown(richEditor);
+          mime = "text/markdown;charset=utf-8";
+        } else if (format === "html") {
+          const bodyContent = isPlainMode
+            ? plainEditor.value
+                .split(/\n/)
+                .map((l) => `<p>${escapeHtml(l)}</p>`)
+                .join("\n")
+            : richEditor.innerHTML;
+          content = `<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<title>${escapeHtml(baseName)}</title>
+<style>
+  body {
+    font-family: "Times New Roman", Times, Georgia, serif;
+    font-size: 12pt;
+    line-height: 1.15;
+    color: #000;
+    max-width: ${lineWidthSlider.value}px;
+    margin: 40px auto;
+    padding: 0 20px;
+  }
+  p { margin: 0 0 10pt; }
+  blockquote { margin: 10pt 0 10pt 18pt; padding-left: 12pt; border-left: 2pt solid #999; font-style: italic; }
+</style>
+</head>
+<body>
+${bodyContent}
+</body>
+</html>`;
+          mime = "text/html;charset=utf-8";
+        }
+
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${baseName}.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      /* --- Vymazání paměti (localStorage) --- */
+      btnClearStorage.addEventListener("click", () => {
+        const confirmed = window.confirm(
+          "Opravdu chcete vymazat celý rozepsaný text z paměti prohlížeče a začít čistý dokument?"
+        );
+        if (!confirmed) return;
+
+        localStorage.removeItem(STORAGE_KEY);
+        docTitle.value = "Bez názvu";
+        richEditor.innerHTML = "";
+        plainEditor.value = "";
+        saveStatus.textContent = "Paměť vymazána";
+        updateStats();
+        if (isPlainMode) {
+          plainEditor.focus();
+        } else {
+          richEditor.focus();
+        }
+      });
+
+      /* --- Statistika slov a znaků --- */
+      function updateStats() {
+        const text = isPlainMode ? plainEditor.value : richEditor.innerText;
+        const trimmed = text.trim();
+        const words = trimmed ? trimmed.split(/\s+/).length : 0;
+        const chars = text.replace(/\n/g, "").length;
+        statsText.textContent = `${words} ${words === 1 ? "slovo" : words >= 2 && words <= 4 ? "slova" : "slov"} · ${chars} znaků`;
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      /* --- Event listenery pro průběžné ukládání --- */
+      richEditor.addEventListener("input", scheduleSave);
+      plainEditor.addEventListener("input", scheduleSave);
+      docTitle.addEventListener("input", scheduleSave);
+
+      // Start aplikace
+      loadFromStorage();
+    })();
+  </script>
+</body>
+</html>
