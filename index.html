@@ -463,10 +463,12 @@
       .statusbar {
         display: grid;
         grid-template-columns: max-content minmax(0, 1fr);
+        /* Stavové údaje mají řádek pod podpisem i na webu s odznakem hostingu. */
+        grid-template-rows: auto minmax(3rem, auto);
       }
 
       .statusbar .aidvent-signature {
-        order: 1;
+        grid-row: 1;
         grid-column: 1 / -1;
         justify-self: start;
       }
